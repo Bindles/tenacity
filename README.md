@@ -105,10 +105,12 @@ Attempts are numbered from 1. Each iteration calls `action(attempt)` and then
 `attempt` is accepted for forward compatibility and does not change the
 result. Inside the retry loop `previous` is the previous wait, so
 `initial = 100ms`, `multiplier = 2`, `max = 1s` plans `100ms`, `200ms`,
-`400ms`, `800ms`, `1s`, `1s`, … For odd multipliers there are no panics: `NaN`
-and
-positive infinity return `max`, zero and negative values return zero, and
-arithmetic overflow returns `max`.
+`400ms`, `800ms`, `1s`, `1s`, … If `initial` is zero, every later wait is also
+zero because each later wait multiplies the previous wait. For odd multipliers
+there are no panics: `NaN` and positive infinity return `max`, zero and
+negative values return zero, and arithmetic overflow returns `max`. The
+planned-total sum used by `Stop::AfterDelay` uses saturating addition, so huge
+waits cannot overflow or panic.
 
 ## Divergences and limits
 
@@ -135,9 +137,10 @@ cargo test --all-features
 
 The suite covers first-try success, fixed waits, non-retryable errors and
 results, retry-on-Ok predicates, stop after attempts (including `0` and `1`),
-stop after delay boundaries, exponential growth with caps and odd
-multipliers, the `wait_duration` table, never sleeping on the final failure,
-and the real-sleep `retry` wrapper with short waits.
+stop after delay boundaries and saturation at `Duration::MAX`, exponential
+growth with caps, zero initial waits and odd multipliers, the `wait_duration`
+table, never sleeping on the final failure, and the real-sleep `retry` wrapper
+with short waits.
 
 ## License
 

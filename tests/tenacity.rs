@@ -574,6 +574,58 @@ fn retry_real_sleep_stops_after_attempts() {
 }
 
 #[test]
+fn after_delay_saturates_at_duration_max_without_panicking() {
+    let config = RetryConfig::new()
+        .stop(Stop::AfterDelay(Duration::MAX))
+        .wait(Wait::Fixed(Duration::MAX));
+    let sleeps = Rc::new(RefCell::new(Vec::new()));
+    let sleeps_ref = Rc::clone(&sleeps);
+    let mut calls = 0;
+    let outcome: RetryOutcome<(), &str> = retry_with_sleep(
+        &config,
+        |_| {
+            calls += 1;
+            Err("busy")
+        },
+        std::result::Result::is_err,
+        |wait| sleeps_ref.borrow_mut().push(wait),
+    );
+    assert_eq!(calls, 2);
+    assert_eq!(
+        outcome,
+        RetryOutcome::Failure(AttemptError {
+            error: "busy",
+            attempts: 2
+        })
+    );
+    assert_eq!(*sleeps.borrow(), vec![Duration::MAX]);
+}
+
+#[test]
+fn zero_initial_exponential_stays_zero_inside_retry_loop() {
+    let config = RetryConfig::new()
+        .stop(Stop::AfterAttempts(4))
+        .wait(Wait::Exponential {
+            initial: Duration::ZERO,
+            multiplier: 2.0,
+            max: ms(100),
+        });
+    let sleeps = Rc::new(RefCell::new(Vec::new()));
+    let sleeps_ref = Rc::clone(&sleeps);
+    let outcome: RetryOutcome<(), &str> = retry_with_sleep(
+        &config,
+        |_| Err("x"),
+        std::result::Result::is_err,
+        |wait| sleeps_ref.borrow_mut().push(wait),
+    );
+    assert_eq!(outcome.attempts(), 4);
+    assert_eq!(
+        *sleeps.borrow(),
+        vec![Duration::ZERO, Duration::ZERO, Duration::ZERO]
+    );
+}
+
+#[test]
 fn retry_errors_helper_is_unused_but_type_checks() {
     // Keep a plain function pointer predicate around to prove the signature
     // accepts ordinary functions as well as closures.
